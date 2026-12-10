@@ -8,7 +8,8 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 export async function POST(req: NextRequest) {
   if (!hasSession(req) || !sameOrigin(req)) return reply({ error: 'Unauthorized' }, 401);
   const token = process.env.OSIRIS_AGENCY_GATEWAY_TOKEN;
-  if (!token || token.length < 32) return reply({ error: 'Gateway not configured' }, 503);
+  const bypass = process.env.OSIRIS_AGENCY_PROTECTION_BYPASS;
+  if (!token || token.length < 32 || !bypass) return reply({ error: 'Gateway not configured' }, 503);
   let body;
   try {
     const raw = await req.text();
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
   try {
     const result = await fetch('https://ai.chitachatter.com/api/osiris-gateway', {
       method: 'POST', redirect: 'error', cache: 'no-store',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + token, 'x-vercel-protection-bypass': bypass, 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'free', prompt: body.prompt, maxTokens: 1000 }),
       signal: AbortSignal.timeout(80000)
     });
