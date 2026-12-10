@@ -13,6 +13,8 @@ export default function CloudSettings() {
   const [key, setKey] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  const [answer, setAnswer] = useState('');
   async function run(fn: () => Promise<void>) {
     setBusy(true); setStatus('');
     try { await fn(); } catch (e) { setStatus(e instanceof Error ? e.message : 'Cloud storage unavailable'); }
@@ -43,6 +45,17 @@ export default function CloudSettings() {
           });
         }}>Restore</button>
       </div>)}
+      <form className="border-t border-slate-700 pt-2 space-y-2" onSubmit={e => { e.preventDefault(); setAnswer(''); void run(async () => {
+        const response = await fetch('/api/chitachatter/gateway', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({mode:'free', prompt}) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'AI unavailable');
+        setAnswer(data.text); setStatus('Free AI: ' + data.provider);
+      }); }}>
+        <div>ChitaChatter AI — Free mode</div>
+        <textarea aria-label="AI question" value={prompt} onChange={e => setPrompt(e.target.value)} maxLength={12000} className="w-full border rounded bg-slate-900 p-2" placeholder="Ask a question" />
+        <button disabled={busy || !prompt.trim()} className="border rounded px-2 py-1" type="submit">Ask AI</button>
+        {answer && <pre className="whitespace-pre-wrap break-words max-h-48 overflow-auto">{answer}</pre>}
+      </form>
       <p role="status" aria-live="polite">{busy ? 'Working…' : status}</p>
     </section>}
   </div>;
