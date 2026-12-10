@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { COOKIE, issueSession, sameOrigin } from '@/lib/chitachatter/storage-session';
+import { COOKIE, issueSession, sameOrigin, hasSession } from '@/lib/chitachatter/storage-session';
 
 export const runtime = 'nodejs';
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -23,3 +23,5 @@ export async function DELETE(req: NextRequest) {
   res.cookies.set(COOKIE, '', { httpOnly: true, secure: true, sameSite: 'strict', path: '/', maxAge: 0 });
   return res;
 }
+
+export async function GET(req: NextRequest) { return reply({ signedIn: hasSession(req) }); }
