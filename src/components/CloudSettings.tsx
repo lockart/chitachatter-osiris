@@ -79,13 +79,13 @@ export default function CloudSettings() {
 
   async function signIn() {
     setBusy(true);
-    try { await loginStorage(key); setKey(''); setSignedIn(true); setStatus('Connecting cloud sync…'); }
+    try { window.location.assign('/login'); }
     catch (e) { setStatus(e instanceof Error ? e.message : 'Sign-in failed'); }
     finally { setBusy(false); }
   }
   async function signOut() {
     setBusy(true);
-    try { await logoutStorage(); setSignedIn(false); setStatus('Signed out'); }
+    try { await logoutStorage(); window.location.assign('/login'); }
     catch (e) { setStatus(e instanceof Error ? e.message : 'Sign-out failed'); }
     finally { setBusy(false); }
   }

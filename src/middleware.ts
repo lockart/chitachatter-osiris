@@ -1,59 +1,29 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest, NextFetchEvent } from 'next/server';
-
-export function middleware(request: NextRequest, event: NextFetchEvent) {
-  const url = request.nextUrl.pathname;
-  
-  const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '127.0.0.1';
-  const userAgent = request.headers.get('user-agent') || 'Unknown OSIRIS Client';
-  
-  const basePayload = {
-    hostname: request.nextUrl.hostname,
-    language: "en-US",
-    referrer: request.headers.get('referer') || "",
-    screen: "1920x1080",
-    title: "OSIRIS",
-    url: url,
-    website: process.env.UMAMI_WEBSITE_ID || "cd8f216c-fc3f-45f5-ba1a-e10309a61d18"
-  };
-
-  /* Bounded, because these are fire-and-forget analytics on the critical path.
-     `umami-umami-1` only resolves inside the production compose network; on a
-     developer's machine it is ENOTFOUND, and two unbounded requests per page
-     view accumulated against the shared connection pool until the app's own
-     API routes could not get a socket. The CCTV route would then time out
-     region after region and the map came up half empty — the analytics were
-     starving the thing they were measuring. */
-  const pageView = fetch('http://umami-umami-1:3000/api/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': userAgent, 'x-forwarded-for': ip },
-    body: JSON.stringify({ payload: basePayload, type: "event" }),
-    signal: AbortSignal.timeout(2000),
-  }).catch(() => {});
-
-  const ipEvent = fetch('http://umami-umami-1:3000/api/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': userAgent, 'x-forwarded-for': ip },
-    body: JSON.stringify({
-      payload: { ...basePayload, name: "Network Log", data: { IP: ip } },
-      type: "event"
-    }),
-    signal: AbortSignal.timeout(2000),
-  }).catch(() => {});
-
-  event.waitUntil(Promise.all([pageView, ipEvent]));
-
-  return NextResponse.next();
+import { NextRequest, NextResponse } from 'next/server';
+const COOKIE='__Host-osiris-storage';
+async function verified(req:NextRequest){
+  const key=process.env.OSIRIS_BROWSER_ACCESS_KEY,raw=req.cookies.get(COOKIE)?.value;
+  if(!key||key.length<32||!raw||!/^\d{10}\.[A-Za-z0-9_-]{1,340}\.[a-f0-9]{64}$/.test(raw))return false;
+  try{
+    const [expiry,encoded,sig]=raw.split('.'),now=Math.floor(Date.now()/1000);
+    if(Number(expiry)<=now||Number(expiry)>now+28800)return false;
+    const email=atob(encoded.replace(/-/g,'+').replace(/_/g,'/')).toLowerCase();
+    if(!(process.env.OSIRIS_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).includes(email))return false;
+    const encoder=new TextEncoder(),cryptoKey=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+    return await crypto.subtle.verify('HMAC',cryptoKey,Uint8Array.from(sig.match(/../g)!,x=>parseInt(x,16)),encoder.encode('osiris-email-v1:'+expiry+'.'+encoded));
+  }catch{return false;}
 }
-
-/* Assets are excluded, not just pages. MapLibre 6 loads its worker from
-   /vendor/maplibre/<version>/ at runtime, and the basemap style from
-   /dark-matter-style.json — neither is under _next/static, so both used to
-   match here and pay two umami round trips before the map could start. That is
-   the same starvation that 2f375dd fixed for the CCTV routes, moved onto the
-   map's critical path. Analytics wants page views; asset fetches are not one. */
-export const config = {
-  matcher: [
-    '/((?!api|_next/static|_next/image|vendor|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mjs|js|css|json|pbf|mvt|woff|woff2|ico|txt)$).*)',
-  ],
+const roadRegions=new Set('us-east us-west utah oregon nevada idaho texas us-central michigan indiana iowa louisiana florida georgia southcarolina northcarolina delaware virginia arizona maryland alaska minnesota colorado nebraska kansas new-england new-york new-jersey pennsylvania connecticut missouri austin alabama south-dakota montana lexington mississippi west-virginia wisconsin ohio new-mexico arlington seattle king-county north-dakota lawrence beaufort'.split(' '));
+export async function middleware(req:NextRequest){
+  const path=req.nextUrl.pathname;
+  if(path==='/login'||path==='/api/chitachatter/google/start'||path==='/api/chitachatter/google/callback')return NextResponse.next();
+  // Keep the existing public-road catalogue and its public media routes usable by Navigation.
+  if(req.method==='GET'&&path==='/api/cctv'){
+    const region=req.nextUrl.searchParams.get('region');
+    if(region && region.split(',').every(r=>roadRegions.has(r)) && !req.nextUrl.searchParams.has('bbox'))return NextResponse.next();
+  }
+  if(req.method==='GET'&&(/^\/api\/cctv\/(?:stream|proxy)$/.test(path)||path==='/api/cctv/texas/snapshot'))return NextResponse.next();
+  if(await verified(req))return NextResponse.next();
+  if(path.startsWith('/api/'))return NextResponse.json({error:'Sign-in required'},{status:401,headers:{'Cache-Control':'no-store'}});
+  const res=NextResponse.redirect(new URL('/login',req.url));res.headers.set('Cache-Control','no-store');return res;
 }
+export const config={matcher:['/((?!_next/static|_next/image|vendor|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mjs|js|css|json|pbf|mvt|woff|woff2|ico|txt)$).*)']};
