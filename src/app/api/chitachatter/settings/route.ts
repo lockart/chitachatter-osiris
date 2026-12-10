@@ -1,7 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { hasSession, sameOrigin } from '@/lib/chitachatter/storage-session';
-import { hasSession, sameOrigin } from '@/lib/chitachatter/storage-session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
