@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { hasSession, sameOrigin } from '@/lib/chitachatter/storage-session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +39,7 @@ async function query(sql: string, params: string[]) {
 const owner = 'chitachatter-owner';
 
 export async function GET(req: NextRequest) {
-  if (!authorized(req)) return reply({ error: 'Unauthorized' }, 401);
+  if (!authorized(req) && !hasSession(req)) return reply({ error: 'Unauthorized' }, 401);
   const key = req.nextUrl.searchParams.get('key') || '';
   if (!allowed.has(key)) return reply({ error: 'Invalid key' }, 400);
   try {
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!authorized(req)) return reply({ error: 'Unauthorized' }, 401);
+  if (!authorized(req) && !(hasSession(req) && sameOrigin(req))) return reply({ error: 'Unauthorized' }, 401);
   let body: { key?: unknown; value?: unknown };
   try {
     const raw = await req.text();
