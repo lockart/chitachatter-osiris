@@ -22,6 +22,7 @@ import { applySettings, loadSavedSettings } from '@/lib/style-tokens';
 import SharePanel from '@/components/SharePanel';
 import ViewPresets from '@/components/ViewPresets';
 import KeyboardShortcuts from '@/components/KeyboardShortcuts';
+import CloudSettings from '@/components/CloudSettings';
 import GlobalStatusBar from '@/components/GlobalStatusBar';
 import LiveAlerts from '@/components/LiveAlerts';
 import WorldRemote from '@/components/WorldRemote';
@@ -2492,6 +2493,7 @@ export default function Dashboard() {
 
       {/* Keyboard Shortcuts Overlay */}
       <KeyboardShortcuts />
+      <CloudSettings />
 
       {/* ── GLOBAL STATUS TICKER (bottom) ── */}
       <div data-hud><GlobalStatusBar revealed={revealed} /></div>
