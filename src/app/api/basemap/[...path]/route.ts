@@ -92,6 +92,25 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   const tileset = process.env.BASEMAP_TILESET?.trim() ?? '';
   const configured = !!server && /^https?:\/\//.test(server) && TILESET.test(tileset);
 
+  if (!configured && path.length === 1 && path[0] === 'style') {
+    return NextResponse.json({
+      version: 8,
+      name: 'OpenStreetMap fallback',
+      sources: {
+        osm: {
+          type: 'raster',
+          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          maxzoom: 19,
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+        }
+      },
+      layers: [
+        { id: 'background', type: 'background', paint: { 'background-color': '#101923' } },
+        { id: 'osm-base', type: 'raster', source: 'osm' }
+      ]
+    }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+  }
   if (!configured) {
     return NextResponse.json(
       { error: 'No tile server is set up: set BASEMAP_URL and BASEMAP_TILESET (see .env.example).' },
