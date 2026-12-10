@@ -24,9 +24,14 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ mode: 'free', prompt: body.prompt, maxTokens: 1000 }),
       signal: AbortSignal.timeout(80000)
     });
-    if (!result.ok) return reply({ error: 'Free AI unavailable', upstreamStatus: result.status }, 503);
+    if (!result.ok) {
+      const data = await result.json().catch(() => null);
+      const failures = Array.isArray(data?.failures) ? data.failures.filter((x: unknown) => typeof x === 'string' && /^(openrouter|groq|gemini|cloudflare): (not configured|HTTP \d{3}|empty response|timeout|network error)$/.test(x)).slice(0,4) : [];
+      console.warn('[osiris-ai] gateway HTTP', result.status, failures);
+      return reply({ error: 'Free AI unavailable — gateway HTTP ' + result.status + (failures.length ? ': ' + failures.join('; ') : '') + '. No paid fallback.' }, 503);
+    }
     const data = await result.json();
     if (typeof data?.text !== 'string' || !data.text.trim()) return reply({ error: 'Empty gateway response' }, 502);
     return reply({ text: data.text, provider: typeof data.provider === 'string' ? data.provider : 'unknown', mode: 'free' });
-  } catch { return reply({ error: 'Free AI unavailable. No paid fallback.' }, 503); }
+  } catch (e) { const reason = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'network or invalid response'; console.warn('[osiris-ai] gateway ' + reason); return reply({ error: 'Free AI unavailable — gateway ' + reason + '. No paid fallback.' }, 503); }
 }
